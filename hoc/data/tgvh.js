@@ -1,7 +1,7 @@
 /* Môn Trích giảng văn học — 6 bài trích giảng tác phẩm văn học Trung Quốc hiện – đương đại (背影、超人、我是一个零、人，又少了一个、疯娘、伤逝).
    Phần giới thiệu tác giả, nguyên văn tác phẩm và 思考题 theo giáo trình (đã sửa vài lỗi in rõ ràng: 干百倍→千百倍, 悲切高枪→悲切高亢, 照列→照例, 捐生→涓生…).
    Bài giảng tiếng Việt, chú thích từ, bài tập, gợi ý trả lời và ngữ pháp do Claude soạn, chỉ để tham khảo. */
-HOC.add({ id: 'tgvh', name: 'Trích giảng văn học', book: '中国现当代文学作品选读', lessons: [
+HOC.add({ id: 'tgvh', name: 'Trích giảng văn học', book: 'Trích giảng văn học', lessons: [
  {
   "n": 1,
   "title": "第一课 背影 · 朱自清",

@@ -11,7 +11,7 @@ var SUBJECTS = [
   { id: 'dtm', name: 'Đọc thương mại', book: '国际商务汉语（上册）', skill: '商务' },
   { id: 'tmns', name: 'Hán ngữ thương mại (nghe nói)', book: '经贸汉语听和说', skill: '商务' },
   { id: 'vhtq', name: 'Văn học Trung Quốc', book: '中国文学史', skill: '文学' },
-  { id: 'tgvh', name: 'Trích giảng văn học', book: '中国现当代文学作品选读', skill: '文学' },
+  { id: 'tgvh', name: 'Trích giảng văn học', book: 'Trích giảng văn học', skill: '文学' },
   { id: 'ngp', name: 'Giáo trình ngữ pháp Hán ngữ hiện đại', book: '汉语语法教程', skill: '语法' },
   { id: 'dkq', name: 'Đi khắp Trung Quốc', book: '图说天下 · 走遍中国', skill: '游记', nc: true },
   { id: 'fj', name: 'Căn phòng riêng cho chính mình', book: '一间只属于自己的房间 · 伍尔夫', skill: '读物', nc: true, read: true }
