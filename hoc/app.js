@@ -504,6 +504,164 @@
   function findText(sub, tid) { var r = null; sub.lessons.forEach(function (l) { l.texts.forEach(function (t) { if (t.id === tid) r = { l: l, t: t }; }); }); return r; }
   function bestOf(sid, tid) { return store.get('best:' + sid + ':' + tid, null); }
 
+  /* ---------- ⏰ Nhắc học bài (#/nhac) ----------
+     1) Thêm lịch nhắc lặp lại vào lịch điện thoại (.ics cho iPhone / lịch máy, link Google Calendar cho Android): báo cả khi app đóng.
+     2) Thông báo của app: khi app đang mở (hoặc chạy nền), đến giờ mà hôm nay chưa học thì hiện thông báo; Chrome Android đã cài app còn thử nhắc nền (periodic sync, máy tự quyết giờ chạy).
+     3) Ghi ngày đã học (mở một bài / ôn từ / nghe) để đếm chuỗi ngày và nhắc ở trang chủ. */
+  var APP_URL = location.protocol === 'file:' ? 'https://dangnhuynguyen0096-ui.github.io/TRUNG12HOCTAPTIENGTRUNG/hoc/' : location.href.split('#')[0].replace(/index\.html$/, '');
+  var DAYS = [['MO', 'T2'], ['TU', 'T3'], ['WE', 'T4'], ['TH', 'T5'], ['FR', 'T6'], ['SA', 'T7'], ['SU', 'CN']];
+  function nhacCfg() { return store.get('nhac', { times: ['20:00'], days: ['MO', 'TU', 'WE', 'TH', 'FR', 'SA', 'SU'], msg: 'Đến giờ học tiếng Trung rồi! Mở app học một bài nhé 📚', notify: false, skip: true }); }
+  function pad2(n) { return ('0' + n).slice(-2); }
+  function dayKey(d) { d = d || new Date(); return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate()); }
+  function dayCode(d) { return DAYS[(d.getDay() + 6) % 7][0]; }
+  function markStudy(href, label) {
+    var ds = store.get('hoc:days', []), k = dayKey();
+    if (ds[ds.length - 1] !== k) { ds.push(k); store.set('hoc:days', ds.slice(-400)); }
+    if (href) store.set('hoc:last', { href: href, label: label, at: Date.now() });
+  }
+  function studiedToday() { var ds = store.get('hoc:days', []); return ds[ds.length - 1] === dayKey(); }
+  function streak() {
+    var ds = store.get('hoc:days', []), set = {}, n = 0, d = new Date();
+    ds.forEach(function (x) { set[x] = 1; });
+    if (!set[dayKey(d)]) d.setDate(d.getDate() - 1);
+    while (set[dayKey(d)]) { n++; d.setDate(d.getDate() - 1); }
+    return n;
+  }
+  function nextStart(t, days) {
+    var p = t.split(':'), d = new Date(); d.setHours(+p[0], +p[1], 0, 0);
+    if (d < new Date()) d.setDate(d.getDate() + 1);
+    for (var i = 0; i < 7 && days && days.indexOf(dayCode(d)) < 0; i++) d.setDate(d.getDate() + 1);
+    return d;
+  }
+  function icsStamp(d) { return d.getFullYear() + pad2(d.getMonth() + 1) + pad2(d.getDate()) + 'T' + pad2(d.getHours()) + pad2(d.getMinutes()) + '00'; }
+  function icsEsc(s) { return String(s).replace(/[\;,]/g, function (c) { return '\\' + c; }).replace(/\n/g, '\\n'); }
+  function makeIcs(c) {
+    var now = new Date(), utc = now.toISOString().replace(/[-:]/g, '').replace(/\.\d+/, ''), L = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Hoc theo mon//Nhac hoc bai//VI', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH'];
+    c.times.forEach(function (t) {
+      var s = nextStart(t, c.days), e = new Date(s.getTime() + 30 * 60000);
+      L.push('BEGIN:VEVENT', 'UID:nhac-hoc-' + t.replace(':', '') + '-' + utc + '@hoc-theo-mon', 'DTSTAMP:' + utc, 'DTSTART:' + icsStamp(s), 'DTEND:' + icsStamp(e),
+        'RRULE:FREQ=WEEKLY;BYDAY=' + c.days.join(','), 'SUMMARY:' + icsEsc('📚 Học tiếng Trung'), 'DESCRIPTION:' + icsEsc(c.msg + '\nMở app: ' + APP_URL), 'URL:' + APP_URL,
+        'BEGIN:VALARM', 'ACTION:DISPLAY', 'DESCRIPTION:' + icsEsc(c.msg), 'TRIGGER:PT0M', 'END:VALARM', 'END:VEVENT');
+    });
+    L.push('END:VCALENDAR');
+    return L.join('\r\n') + '\r\n';
+  }
+  function gcalLink(c, t) {
+    var s = nextStart(t, c.days), e = new Date(s.getTime() + 30 * 60000), tz = '';
+    try { tz = Intl.DateTimeFormat().resolvedOptions().timeZone || ''; } catch (x) {}
+    return 'https://calendar.google.com/calendar/render?action=TEMPLATE&text=' + encodeURIComponent('📚 Học tiếng Trung') + '&dates=' + icsStamp(s) + '/' + icsStamp(e) +
+      (tz ? '&ctz=' + encodeURIComponent(tz) : '') + '&recur=' + encodeURIComponent('RRULE:FREQ=WEEKLY;BYDAY=' + c.days.join(',')) + '&details=' + encodeURIComponent(c.msg + '\nMở app: ' + APP_URL);
+  }
+  /* cấu hình cho service worker (không đọc được localStorage) → để trong Cache Storage */
+  function nhacSync(c) {
+    if (!window.caches) return;
+    caches.open('hoc-nhac').then(function (ca) { return ca.put('./nhac-cfg.json', new Response(JSON.stringify({ c: c, studied: studiedToday() ? dayKey() : '', url: APP_URL }), { headers: { 'Content-Type': 'application/json' } })); }).catch(function () {});
+    if (c.notify && navigator.serviceWorker) navigator.serviceWorker.ready.then(function (reg) {
+      if (reg.periodicSync) return navigator.permissions.query({ name: 'periodic-background-sync' }).then(function (p) { if (p.state === 'granted') return reg.periodicSync.register('nhac-hoc', { minInterval: 60 * 60 * 1000 }); });
+    }).catch(function () {});
+  }
+  function notifyNow(body) {
+    var opt = { body: body, icon: 'icon.svg', badge: 'icon.svg', tag: 'nhac-hoc', data: { url: APP_URL } };
+    if (navigator.serviceWorker && location.protocol !== 'file:') navigator.serviceWorker.ready.then(function (r) { r.showNotification('📚 Học theo môn', opt); }).catch(function () { try { new Notification('📚 Học theo môn', opt); } catch (e) {} });
+    else try { new Notification('📚 Học theo môn', opt); } catch (e) {}
+  }
+  function nhacTick() {
+    var c = nhacCfg(), now = new Date();
+    if (!c.notify || !window.Notification || Notification.permission !== 'granted') return;
+    if (c.days.indexOf(dayCode(now)) < 0 || (c.skip && studiedToday())) return;
+    c.times.forEach(function (t) {
+      var p = t.split(':'), at = new Date(now); at.setHours(+p[0], +p[1], 0, 0);
+      var key = 'nhac:fired:' + dayKey() + ':' + t, diff = now - at;
+      if (diff >= 0 && diff < 10 * 60000 && !store.get(key, false)) { store.set(key, true); notifyNow(c.msg); }
+    });
+  }
+  setInterval(nhacTick, 30000); setTimeout(nhacTick, 3000);
+  function nhacBanner() {
+    var c = nhacCfg(), last = store.get('hoc:last', null), n = streak(), done = studiedToday(), now = new Date();
+    var late = c.times.some(function (t) { var p = t.split(':'); return now.getHours() * 60 + now.getMinutes() >= +p[0] * 60 + +p[1]; }) && c.days.indexOf(dayCode(now)) >= 0;
+    var kids = [h('b', null, [done ? '✅ Hôm nay bạn đã học rồi' : late ? '⏰ Đến giờ học rồi, hôm nay bạn chưa học bài nào' : '📅 Hôm nay chưa học']),
+      h('span', { class: 'muted' }, [n ? ' · 🔥 ' + n + ' ngày liên tiếp' : ''])];
+    var row = h('div', { class: 'nh-row' });
+    if (last && !done) row.appendChild(h('a', { class: 'btn sm', href: last.href }, ['▶ Học tiếp: ' + last.label]));
+    row.appendChild(h('a', { class: 'btn ghost sm', href: '#/nhac' }, ['⏰ Cài giờ nhắc' + (c.notify || store.get('nhac:cal', false) ? ' (' + c.times.join(', ') + ')' : '')]));
+    return h('section', { class: 'card nh-ban' + (late && !done ? ' late' : '') }, [h('p', null, kids), row]);
+  }
+  function reminderView() {
+    crumb.textContent = ' › Nhắc học bài';
+    app.innerHTML = '';
+    var c = nhacCfg();
+    function save() { store.set('nhac', c); nhacSync(c); }
+    app.appendChild(h('section', { class: 'hero' }, [h('h1', null, ['⏰ Nhắc học bài']), h('p', { class: 'muted' }, ['Chọn giờ và ngày học, rồi thêm lịch nhắc vào điện thoại. Lịch nhắc của điện thoại báo đúng giờ kể cả khi app đang đóng.'])]));
+    /* giờ & ngày */
+    var tl = h('div', { class: 'nh-times' }), dl = h('div', { class: 'nh-days' });
+    function drawTimes() {
+      tl.innerHTML = '';
+      c.times.forEach(function (t, i) {
+        var inp = h('input', { type: 'time', value: t, class: 'nh-time' });
+        inp.addEventListener('change', function () { if (inp.value) { c.times[i] = inp.value; c.times.sort(); save(); drawTimes(); } });
+        tl.appendChild(h('span', { class: 'nh-t' }, [inp, c.times.length > 1 ? h('button', { class: 'btn ghost sm', title: 'Bỏ giờ này', on: { click: function () { c.times.splice(i, 1); save(); drawTimes(); } } }, ['✕']) : null]));
+      });
+      if (c.times.length < 4) tl.appendChild(h('button', { class: 'btn ghost sm', on: { click: function () { c.times.push('07:00'); c.times.sort(); save(); drawTimes(); } } }, ['＋ Thêm giờ']));
+    }
+    function drawDays() {
+      dl.innerHTML = '';
+      DAYS.forEach(function (d) {
+        var on = c.days.indexOf(d[0]) >= 0;
+        dl.appendChild(h('button', { class: 'btn sm ' + (on ? '' : 'ghost'), on: { click: function () {
+          if (on && c.days.length === 1) return;
+          c.days = on ? c.days.filter(function (x) { return x !== d[0]; }) : DAYS.map(function (x) { return x[0]; }).filter(function (x) { return x === d[0] || c.days.indexOf(x) >= 0; });
+          save(); drawDays();
+        } } }, [d[1]]));
+      });
+    }
+    var msg = h('input', { type: 'text', class: 'nh-msg', value: c.msg, maxlength: 120 });
+    msg.addEventListener('input', function () { c.msg = msg.value || nhacCfg().msg; save(); });
+    drawTimes(); drawDays();
+    app.appendChild(h('section', { class: 'card' }, [h('h3', null, ['1. Giờ và ngày học']), h('p', { class: 'muted' }, ['Giờ nhắc (tối đa 4 giờ một ngày):']), tl, h('p', { class: 'muted' }, ['Nhắc vào các ngày:']), dl, h('p', { class: 'muted' }, ['Lời nhắc:']), msg]));
+    /* lịch điện thoại */
+    var ics = h('button', { class: 'btn', on: { click: function () {
+      store.set('nhac:cal', true); calOk.textContent = '✔ Đã tạo lịch nhắc. Bấm “Thêm tất cả” / “Thêm” để lưu vào lịch.';
+      /* iPhone: mở thẳng dạng data: thì Safari hiện bảng “Thêm tất cả”; máy khác: tải file .ics */
+      if (/iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)) { location.href = 'data:text/calendar;charset=utf-8,' + encodeURIComponent(makeIcs(c)); return; }
+      var blob = new Blob([makeIcs(c)], { type: 'text/calendar;charset=utf-8' }), a = document.createElement('a');
+      a.href = URL.createObjectURL(blob); a.download = 'nhac-hoc-tieng-trung.ics'; document.body.appendChild(a); a.click();
+      setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 4000);
+      calOk.textContent = '✔ Đã tải file lịch nhắc. Mở file vừa tải (bằng ứng dụng Lịch) và bấm “Thêm” để lưu.';
+    } } }, ['📅 Thêm vào lịch (iPhone, lịch của máy)']);
+    var gl = h('div', { class: 'nh-row' });
+    function drawG() { gl.innerHTML = ''; c.times.forEach(function (t) { gl.appendChild(h('a', { class: 'btn ghost', href: gcalLink(c, t), target: '_blank', rel: 'noopener', on: { click: function () { store.set('nhac:cal', true); } } }, ['🗓 Google Lịch ' + t])); }); }
+    drawG(); tl.addEventListener('change', drawG); tl.addEventListener('click', function () { setTimeout(drawG, 0); }); dl.addEventListener('click', function () { setTimeout(drawG, 0); });
+    var calOk = h('p', { class: 'muted' });
+    app.appendChild(h('section', { class: 'card' }, [h('h3', null, ['2. Thêm lịch nhắc vào điện thoại (nên dùng)']),
+      h('p', null, ['• ', h('b', null, ['iPhone']), ': bấm nút dưới, Safari mở lịch nhắc, chọn ', h('b', null, ['“Thêm tất cả”']), '.']),
+      h('p', null, ['• ', h('b', null, ['Android']), ': bấm ', h('b', null, ['Google Lịch']), ' (mỗi giờ một nút), rồi bấm ', h('b', null, ['Lưu']), '. Máy Samsung cũng mở được file lịch bằng nút trên.']),
+      h('div', { class: 'nh-row' }, [ics]), gl, calOk,
+      h('p', { class: 'muted' }, ['Lịch nhắc lặp lại theo ngày bạn chọn, mỗi lần báo kèm đường dẫn mở app. Đổi giờ thì bấm lại nút và xóa lịch cũ trong ứng dụng Lịch.'])]));
+    /* thông báo của app */
+    var st = h('p', { class: 'muted' }), sk = h('input', { type: 'checkbox' }); sk.checked = c.skip !== false;
+    sk.addEventListener('change', function () { c.skip = sk.checked; save(); });
+    function drawSt() {
+      if (!window.Notification) { st.textContent = 'Trình duyệt này không hỗ trợ thông báo. Trên iPhone cần cài app vào màn hình chính (iOS 16.4 trở lên) rồi mở từ biểu tượng.'; return; }
+      st.textContent = c.notify && Notification.permission === 'granted' ? '🔔 Đang bật. App báo đúng giờ khi đang mở hoặc chạy nền; nếu hôm nay đã học thì ' + (c.skip ? 'không báo.' : 'vẫn báo.') : Notification.permission === 'denied' ? 'Bạn đã chặn thông báo. Mở cài đặt trình duyệt / ứng dụng để cho phép lại.' : 'Chưa bật.';
+    }
+    var nb = h('button', { class: 'btn ghost', on: { click: function () {
+      if (!window.Notification) return drawSt();
+      if (c.notify && Notification.permission === 'granted') { c.notify = false; save(); nb.textContent = '🔔 Bật thông báo của app'; return drawSt(); }
+      Notification.requestPermission().then(function (p) { c.notify = p === 'granted'; save(); if (c.notify) { nb.textContent = '🔕 Tắt thông báo của app'; notifyNow('Đã bật nhắc học lúc ' + c.times.join(', ') + '.'); } drawSt(); });
+    } } }, [c.notify && window.Notification && Notification.permission === 'granted' ? '🔕 Tắt thông báo của app' : '🔔 Bật thông báo của app']);
+    drawSt();
+    app.appendChild(h('section', { class: 'card' }, [h('h3', null, ['3. Thông báo của app (thêm)']),
+      h('p', { class: 'muted' }, ['Trình duyệt chỉ cho trang web báo khi app đang mở hoặc vừa chạy nền, nên phần này dùng kèm với lịch nhắc ở trên. Trên Android đã cài app, Chrome còn có thể tự báo nền (máy tự chọn lúc chạy).']),
+      h('div', { class: 'nh-row' }, [nb]), h('label', { class: 'nh-chk' }, [sk, ' Không báo nếu hôm nay đã học']), st]));
+    /* tiến độ */
+    var ds = store.get('hoc:days', []), cal = h('div', { class: 'nh-cal' }), d = new Date(), set = {};
+    ds.forEach(function (x) { set[x] = 1; });
+    d.setDate(d.getDate() - 27);
+    for (var i = 0; i < 28; i++) { cal.appendChild(h('span', { class: set[dayKey(d)] ? 'on' : '', title: dayKey(d) }, [String(d.getDate())])); d.setDate(d.getDate() + 1); }
+    app.appendChild(h('section', { class: 'card' }, [h('h3', null, ['🔥 Chuỗi ngày học: ' + streak() + ' ngày']), h('p', { class: 'muted' }, ['4 tuần gần nhất (ô đỏ là ngày có mở bài học, ôn từ hoặc nghe):']), cal]));
+    nhacSync(c);
+  }
+
   /* ---------- màn hình ---------- */
   function route() {
     if (window.speechSynthesis) speechSynthesis.cancel();
@@ -511,13 +669,14 @@
     var parts = location.hash.replace(/^#\/?/, '').split('/').map(decodeURIComponent);
     window.scrollTo(0, 0);
     if (!parts[0]) return home();
-    if (parts[0] === 'nghe') return playlistView();
-    if (parts[0] === 'nghe-tu') return playlistView('tu');
+    if (parts[0] === 'nhac') return reminderView();
+    if (parts[0] === 'nghe') { markStudy(); return playlistView(); }
+    if (parts[0] === 'nghe-tu') { markStudy(); return playlistView('tu'); }
     if (parts[0] === 'ngu-phap') return gramLibrary();
     if (parts[0] === 's') loadSubject(parts[1], function (sub) {
       if (!sub) return;
-      if (parts[2] === 'tu-vung') return review(sub, parts[3]);
-      if (parts[2]) { var f = findText(sub, parts[2]); return f ? textView(sub, f.l, f.t, parts[3] || 'doc', parts[4]) : subjectView(sub); }
+      if (parts[2] === 'tu-vung') { markStudy(); return review(sub, parts[3]); }
+      if (parts[2]) { var f = findText(sub, parts[2]); if (f) markStudy('#/s/' + sub.id + '/' + f.t.id, sub.name + ' · ' + f.t.title); return f ? textView(sub, f.l, f.t, parts[3] || 'doc', parts[4]) : subjectView(sub); }
       subjectView(sub);
     });
   }
@@ -584,6 +743,7 @@
       h('h1', null, ['Chọn môn học']),
       h('p', null, ['Mỗi môn đi theo đúng sách: bài tập trong sách app tự chấm, kèm luyện nghe, nói, ghép câu, phân tích câu và viết.'])
     ]));
+    app.appendChild(nhacBanner());
     app.appendChild(searchBox());
     function grid(list) {
       var g = h('div', { class: 'grid' });
