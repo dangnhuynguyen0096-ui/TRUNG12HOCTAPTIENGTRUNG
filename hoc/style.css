@@ -202,3 +202,11 @@ main.wide { max-width: 1180px; }
 .nh-cal { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; max-width: 320px; }
 .nh-cal span { text-align: center; padding: 6px 0; border-radius: 8px; background: rgba(0,0,0,.05); font-size: .85rem; }
 .nh-cal span.on { background: var(--red); color: #fff; }
+.nh-snd { display: flex; flex-wrap: wrap; gap: 8px; margin: 6px 0; }
+.nh-vol { align-items: center; }
+.nh-vol input[type=range] { flex: 1; min-width: 120px; accent-color: var(--red); }
+.nh-ring { position: fixed; inset: 0; z-index: 10000; background: rgba(40, 10, 8, .55); display: flex; align-items: center; justify-content: center; padding: 16px; }
+.nh-ring-in { max-width: 420px; width: 100%; text-align: center; }
+.nh-ring-in .nh-row { justify-content: center; }
+.nh-bell { font-size: 64px; animation: nh-shake .5s ease-in-out infinite alternate; }
+@keyframes nh-shake { from { transform: rotate(-14deg); } to { transform: rotate(14deg); } }

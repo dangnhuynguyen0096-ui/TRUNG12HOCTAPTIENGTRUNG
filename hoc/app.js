@@ -561,18 +561,21 @@
     }).catch(function () {});
   }
   function notifyNow(body) {
-    var opt = { body: body, icon: 'icon.svg', badge: 'icon.svg', tag: 'nhac-hoc', data: { url: APP_URL } };
+    var opt = { body: body, icon: 'icon.svg', badge: 'icon.svg', tag: 'nhac-hoc', renotify: true, requireInteraction: true, vibrate: [400, 200, 400, 200, 400], data: { url: APP_URL } };
     if (navigator.serviceWorker && location.protocol !== 'file:') navigator.serviceWorker.ready.then(function (r) { r.showNotification('📚 Học theo môn', opt); }).catch(function () { try { new Notification('📚 Học theo môn', opt); } catch (e) {} });
     else try { new Notification('📚 Học theo môn', opt); } catch (e) {}
   }
   function nhacTick() {
     var c = nhacCfg(), now = new Date();
-    if (!c.notify || !window.Notification || Notification.permission !== 'granted') return;
+    if (window.Notification && Notification.permission !== 'granted') c.notify = false;
+    if (!c.notify && (c.sound || 'dingdong') === 'tat') return;
     if (c.days.indexOf(dayCode(now)) < 0 || (c.skip && studiedToday())) return;
+    var sn = store.get('nhac:snooze', 0);
+    if (sn && now >= sn) { store.set('nhac:snooze', 0); if (c.notify) notifyNow(c.msg); ringAlarm(); return; }
     c.times.forEach(function (t) {
       var p = t.split(':'), at = new Date(now); at.setHours(+p[0], +p[1], 0, 0);
       var key = 'nhac:fired:' + dayKey() + ':' + t, diff = now - at;
-      if (diff >= 0 && diff < 10 * 60000 && !store.get(key, false)) { store.set(key, true); notifyNow(c.msg); }
+      if (diff >= 0 && diff < 10 * 60000 && !store.get(key, false)) { store.set(key, true); if (c.notify) notifyNow(c.msg); if ((c.sound || 'dingdong') !== 'tat' && document.visibilityState === 'visible') ringAlarm(); }
     });
   }
   setInterval(nhacTick, 30000); setTimeout(nhacTick, 3000);
@@ -586,6 +589,113 @@
     row.appendChild(h('a', { class: 'btn ghost sm', href: '#/nhac' }, ['⏰ Cài giờ nhắc' + (c.notify || store.get('nhac:cal', false) ? ' (' + c.times.join(', ') + ')' : '')]));
     return h('section', { class: 'card nh-ban' + (late && !done ? ' late' : '') }, [h('p', null, kids), row]);
   }
+  /* ---------- 🔔 Chuông báo: chuông tổng hợp bằng Web Audio, giọng máy đọc lời nhắc, hoặc ghi âm giọng mình (lưu trong máy).
+     Chỉ kêu khi app đang mở trên màn hình (trình duyệt không cho trang web tự phát tiếng lúc đóng); lúc đó chuông của lịch nhắc điện thoại thay thế. ---------- */
+  var SOUNDS = [['dingdong', '🔔 Đinh đoong'], ['reo', '⏰ Chuông reo'], ['nhe', '🎐 Chuông gió nhẹ'], ['tang', '🥁 Chiêng'], ['giong', '🗣 Giọng máy đọc lời nhắc'], ['ghiam', '🎙 Ghi âm giọng tôi'], ['tat', '🔇 Không kêu (chỉ thông báo)']];
+  var actx = null;
+  function audio() { try { actx = actx || new (window.AudioContext || window.webkitAudioContext)(); if (actx.state === 'suspended') actx.resume(); } catch (e) {} return actx; }
+  /* mở khóa âm thanh ở lần chạm đầu tiên, để lúc đến giờ chuông kêu được */
+  ['pointerdown', 'keydown'].forEach(function (ev) { window.addEventListener(ev, function un() { audio(); window.removeEventListener(ev, un, true); }, true); });
+  function tone(f, t0, dur, vol, type) {
+    var a = audio(); if (!a) return;
+    var o = a.createOscillator(), g = a.createGain(); o.type = type || 'sine'; o.frequency.value = f;
+    g.gain.setValueAtTime(0.0001, a.currentTime + t0); g.gain.exponentialRampToValueAtTime(vol, a.currentTime + t0 + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, a.currentTime + t0 + dur);
+    o.connect(g); g.connect(a.destination); o.start(a.currentTime + t0); o.stop(a.currentTime + t0 + dur + 0.05);
+  }
+  var recAudio = null;
+  /* phát âm báo một lượt rồi gọi cb */
+  function playSound(kind, vol, cb) {
+    var v = Math.max(0.05, Math.min(1, vol)), c = nhacCfg(); cb = cb || function () {};
+    if (kind === 'dingdong') { tone(880, 0, 1.2, v); tone(659, 0.55, 1.6, v); setTimeout(cb, 2300); }
+    else if (kind === 'reo') { for (var i = 0; i < 16; i++) tone(i % 2 ? 1180 : 980, i * 0.09, 0.08, v * 0.7, 'square'); setTimeout(cb, 1900); }
+    else if (kind === 'nhe') { [1046, 1318, 1568, 2093].forEach(function (f, i) { tone(f, i * 0.22, 1.4, v * 0.6); }); setTimeout(cb, 2300); }
+    else if (kind === 'tang') { tone(196, 0, 2.6, v, 'triangle'); tone(392, 0, 1.6, v * 0.4); tone(587, 0.02, 1.2, v * 0.2); setTimeout(cb, 2800); }
+    else if (kind === 'giong') {
+      if (!window.speechSynthesis) return cb();
+      pickVi(); speechSynthesis.cancel();
+      utter(c.msg, 'vi-VN', null, function () { return true; }, function () { utter('该学习了！加油！', 'zh-CN', null, function () { return true; }, cb); });
+    }
+    else if (kind === 'ghiam') {
+      var src = store.get('nhac:rec', '');
+      if (!src) { tone(880, 0, 1.2, v); setTimeout(cb, 1300); return; }
+      try { recAudio && recAudio.pause(); recAudio = new Audio(src); recAudio.volume = v; recAudio.onended = function () { cb(); }; recAudio.onerror = function () { cb(); }; recAudio.play().catch(function () { cb(); }); } catch (e) { cb(); }
+    }
+    else cb();
+  }
+  var ringing = null;
+  function stopRing() {
+    if (!ringing) return;
+    ringing.stop = true; clearTimeout(ringing.t);
+    try { recAudio && recAudio.pause(); speechSynthesis.cancel(); } catch (e) {}
+    if (navigator.vibrate) navigator.vibrate(0);
+    ringing.box.remove(); ringing = null;
+  }
+  /* màn hình đổ chuông: lặp âm báo (tối đa ~1 phút) đến khi bấm Học ngay / Báo lại / Tắt */
+  function ringAlarm() {
+    var c = nhacCfg(); stopRing();
+    var last = store.get('hoc:last', null), end = Date.now() + (c.ringFor || 60) * 1000;
+    var box = h('div', { class: 'nh-ring' }, [h('div', { class: 'nh-ring-in card' }, [
+      h('div', { class: 'nh-bell' }, ['⏰']), h('h2', null, ['Đến giờ học rồi!']), h('p', null, [c.msg]),
+      h('div', { class: 'nh-row' }, [
+        h('button', { class: 'btn', on: { click: function () { stopRing(); location.hash = last ? last.href : '#/'; } } }, [last ? '▶ Học ngay: ' + last.label : '▶ Học ngay']),
+        h('button', { class: 'btn ghost', on: { click: function () { stopRing(); store.set('nhac:snooze', Date.now() + 5 * 60000); } } }, ['😴 Báo lại sau 5 phút']),
+        h('button', { class: 'btn ghost', on: { click: stopRing } }, ['✕ Tắt'])
+      ])
+    ])]);
+    document.body.appendChild(box);
+    ringing = { box: box, stop: false, t: null };
+    var me = ringing;
+    (function loop() {
+      if (me.stop || Date.now() > end) return;
+      if (navigator.vibrate && (!navigator.userActivation || navigator.userActivation.hasBeenActive)) navigator.vibrate([400, 200, 400]);
+      playSound(c.sound || 'dingdong', c.vol == null ? 0.8 : c.vol, function () { if (!me.stop) me.t = setTimeout(loop, 1200); });
+    })();
+  }
+  /* ghi âm lời nhắc (tối đa 15 giây), lưu dạng dataURL trong máy */
+  function recorderUI(onChange) {
+    var st = h('span', { class: 'muted' }), rec = null, chunks = [], tm = null;
+    var bRec = h('button', { class: 'btn ghost sm', on: { click: function () {
+      if (rec && rec.state === 'recording') { rec.stop(); return; }
+      if (!navigator.mediaDevices || !window.MediaRecorder) { st.textContent = 'Máy này không ghi âm được trong trình duyệt.'; return; }
+      navigator.mediaDevices.getUserMedia({ audio: true }).then(function (s) {
+        chunks = []; rec = new MediaRecorder(s);
+        rec.ondataavailable = function (e) { if (e.data.size) chunks.push(e.data); };
+        rec.onstop = function () {
+          clearTimeout(tm); s.getTracks().forEach(function (t) { t.stop(); }); bRec.textContent = '🎙 Ghi âm lại';
+          var fr = new FileReader(); fr.onload = function () { store.set('nhac:rec', fr.result); st.textContent = '✔ Đã lưu bản ghi âm (' + Math.round(fr.result.length / 1024) + ' KB).'; onChange(); };
+          fr.readAsDataURL(new Blob(chunks, { type: rec.mimeType || 'audio/webm' }));
+        };
+        rec.start(); bRec.textContent = '⏹ Dừng ghi'; st.textContent = '🔴 Đang ghi… nói lời nhắc của bạn (tối đa 15 giây)';
+        tm = setTimeout(function () { if (rec.state === 'recording') rec.stop(); }, 15000);
+      }, function () { st.textContent = 'Chưa được phép dùng micro. Cho phép micro rồi bấm lại.'; });
+    } } }, [store.get('nhac:rec', '') ? '🎙 Ghi âm lại' : '🎙 Bắt đầu ghi âm']);
+    var bDel = h('button', { class: 'btn ghost sm', on: { click: function () { store.set('nhac:rec', ''); st.textContent = 'Đã xóa bản ghi âm.'; onChange(); } } }, ['🗑 Xóa']);
+    if (store.get('nhac:rec', '')) st.textContent = '✔ Đã có bản ghi âm.';
+    return h('div', { class: 'nh-rec' }, [h('div', { class: 'nh-row' }, [bRec, bDel]), st]);
+  }
+  function soundCard(c, save) {
+    var list = h('div', { class: 'nh-snd' }), recBox = h('div');
+    function draw() {
+      list.innerHTML = '';
+      SOUNDS.forEach(function (s) {
+        var on = (c.sound || 'dingdong') === s[0];
+        list.appendChild(h('button', { class: 'btn sm ' + (on ? '' : 'ghost'), on: { click: function () { c.sound = s[0]; save(); draw(); if (s[0] !== 'tat' && s[0] !== 'ghiam') playSound(s[0], c.vol == null ? 0.8 : c.vol); } } }, [s[1]]));
+      });
+      recBox.style.display = c.sound === 'ghiam' ? '' : 'none';
+    }
+    var vol = h('input', { type: 'range', min: 5, max: 100, value: Math.round((c.vol == null ? 0.8 : c.vol) * 100) });
+    vol.addEventListener('change', function () { c.vol = vol.value / 100; save(); });
+    var dur = h('select', null, [[20, '20 giây'], [60, '1 phút'], [120, '2 phút']].map(function (x) { return h('option', { value: x[0] }, [x[1]]); }));
+    dur.value = String(c.ringFor || 60); dur.addEventListener('change', function () { c.ringFor = +dur.value; save(); });
+    recBox.appendChild(recorderUI(function () {}));
+    draw();
+    return h('section', { class: 'card' }, [h('h3', null, ['🔔 Âm báo khi đến giờ']),
+      h('p', { class: 'muted' }, ['Chọn chuông (bấm để nghe thử), hoặc để máy đọc lời nhắc, hoặc tự ghi âm giọng mình.']), list, recBox,
+      h('div', { class: 'nh-row nh-vol' }, [h('span', null, ['🔊 Âm lượng']), vol, h('span', null, ['Kêu trong']), dur]),
+      h('div', { class: 'nh-row' }, [h('button', { class: 'btn ghost', on: { click: ringAlarm } }, ['▶ Thử đổ chuông'])]),
+      h('p', { class: 'muted' }, ['Đến giờ mà app đang mở, màn hình hiện ô báo và chuông kêu lặp lại (có rung) đến khi bạn bấm Học ngay, Báo lại 5 phút hoặc Tắt. Khi app đang đóng, trình duyệt không cho trang web tự phát tiếng; lúc đó điện thoại báo bằng chuông của lịch nhắc ở mục 2 (đổi âm báo trong ứng dụng Lịch: iPhone vào Cài đặt › Âm thanh › Thông báo lịch; Android vào Google Lịch › Cài đặt › Thông báo).'])]);
+  }
+
   function reminderView() {
     crumb.textContent = ' › Nhắc học bài';
     app.innerHTML = '';
@@ -650,6 +760,7 @@
       Notification.requestPermission().then(function (p) { c.notify = p === 'granted'; save(); if (c.notify) { nb.textContent = '🔕 Tắt thông báo của app'; notifyNow('Đã bật nhắc học lúc ' + c.times.join(', ') + '.'); } drawSt(); });
     } } }, [c.notify && window.Notification && Notification.permission === 'granted' ? '🔕 Tắt thông báo của app' : '🔔 Bật thông báo của app']);
     drawSt();
+    app.appendChild(soundCard(c, save));
     app.appendChild(h('section', { class: 'card' }, [h('h3', null, ['3. Thông báo của app (thêm)']),
       h('p', { class: 'muted' }, ['Trình duyệt chỉ cho trang web báo khi app đang mở hoặc vừa chạy nền, nên phần này dùng kèm với lịch nhắc ở trên. Trên Android đã cài app, Chrome còn có thể tự báo nền (máy tự chọn lúc chạy).']),
       h('div', { class: 'nh-row' }, [nb]), h('label', { class: 'nh-chk' }, [sk, ' Không báo nếu hôm nay đã học']), st]));
