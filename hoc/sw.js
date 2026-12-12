@@ -1,5 +1,5 @@
 /* Lưu app để học offline. Lấy bản mới từ mạng trước, mất mạng mới dùng bản đã lưu. */
-var CACHE = 'hoc-theo-mon-v30';
+var CACHE = 'hoc-theo-mon-v31';
 var FILES = ['./', './index.html', './style.css', './app.js', './data/index.js', './manifest.webmanifest', './icon.svg'];
 self.addEventListener('install', function (e) { e.waitUntil(caches.open(CACHE).then(function (c) { return c.addAll(FILES); }).then(function () { return self.skipWaiting(); })); });
 self.addEventListener('activate', function (e) { e.waitUntil(caches.keys().then(function (ks) { return Promise.all(ks.filter(function (k) { return k.indexOf('hoc-theo-mon') === 0 && k !== CACHE; }).map(function (k) { return caches.delete(k); })); }).then(function () { return self.clients.claim(); })); });
@@ -30,6 +30,6 @@ self.addEventListener('periodicsync', function (e) {
     if (!due) return;
     d.fired = today;
     return caches.open('hoc-nhac').then(function (c) { return c.put('./nhac-cfg.json', new Response(JSON.stringify(d), { headers: { 'Content-Type': 'application/json' } })); })
-      .then(function () { return self.registration.showNotification('📚 Học theo môn', { body: d.c.msg, icon: 'icon.svg', tag: 'nhac-hoc', data: { url: d.url } }); });
+      .then(function () { return self.registration.showNotification('📚 Học theo môn', { body: d.c.msg, icon: 'icon.svg', tag: 'nhac-hoc', renotify: true, requireInteraction: true, vibrate: [400, 200, 400, 200, 400], data: { url: d.url } }); });
   }));
 });
