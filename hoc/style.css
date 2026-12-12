@@ -189,3 +189,16 @@ main.wide { max-width: 1180px; }
 .gp-ref { background: var(--blank); border-radius: 8px; padding: 6px 10px; }
 .gp-also { font-size: .88rem; }
 .gp.flash { outline: 2px solid var(--gold); }
+/* ⏰ nhắc học */
+.nh-ban { display: flex; flex-direction: column; gap: 8px; }
+.nh-ban p { margin: 0; }
+.nh-ban.late { border-color: var(--red); }
+.nh-row { display: flex; flex-wrap: wrap; gap: 8px; margin: 6px 0; }
+.nh-times, .nh-days { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 6px; }
+.nh-t { display: inline-flex; gap: 4px; align-items: center; }
+.nh-time { font: inherit; font-size: 1.1rem; padding: 6px 8px; border: 1px solid #ddd; border-radius: 10px; background: #fff; }
+.nh-msg { width: 100%; font: inherit; padding: 8px 10px; border: 1px solid #ddd; border-radius: 10px; box-sizing: border-box; }
+.nh-chk { display: flex; gap: 6px; align-items: center; margin: 6px 0; }
+.nh-cal { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; max-width: 320px; }
+.nh-cal span { text-align: center; padding: 6px 0; border-radius: 8px; background: rgba(0,0,0,.05); font-size: .85rem; }
+.nh-cal span.on { background: var(--red); color: #fff; }
