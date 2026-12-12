@@ -510,7 +510,12 @@
      3) Ghi ngày đã học (mở một bài / ôn từ / nghe) để đếm chuỗi ngày và nhắc ở trang chủ. */
   var APP_URL = location.protocol === 'file:' ? 'https://dangnhuynguyen0096-ui.github.io/TRUNG12HOCTAPTIENGTRUNG/hoc/' : location.href.split('#')[0].replace(/index\.html$/, '');
   var DAYS = [['MO', 'T2'], ['TU', 'T3'], ['WE', 'T4'], ['TH', 'T5'], ['FR', 'T6'], ['SA', 'T7'], ['SU', 'CN']];
-  function nhacCfg() { return store.get('nhac', { times: ['20:00'], days: ['MO', 'TU', 'WE', 'TH', 'FR', 'SA', 'SU'], msg: 'Đến giờ học tiếng Trung rồi! Mở app học một bài nhé 📚', notify: false, skip: true }); }
+  function nhacCfg() {
+    var c = store.get('nhac', { times: ['20:00'], days: ['MO', 'TU', 'WE', 'TH', 'FR', 'SA', 'SU'], msg: 'Đến giờ học tiếng Trung rồi! Mở app học một bài nhé 📚', notify: false, skip: false, v: 2 });
+    /* bản cũ mặc định “không báo nếu hôm nay đã học” làm chuông im khi vừa mở bài; nay mặc định luôn báo */
+    if (c.v !== 2) { c.skip = false; c.v = 2; store.set('nhac', c); }
+    return c;
+  }
   function pad2(n) { return ('0' + n).slice(-2); }
   function dayKey(d) { d = d || new Date(); return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate()); }
   function dayCode(d) { return DAYS[(d.getDay() + 6) % 7][0]; }
@@ -575,10 +580,11 @@
     c.times.forEach(function (t) {
       var p = t.split(':'), at = new Date(now); at.setHours(+p[0], +p[1], 0, 0);
       var key = 'nhac:fired:' + dayKey() + ':' + t, diff = now - at;
-      if (diff >= 0 && diff < 10 * 60000 && !store.get(key, false)) { store.set(key, true); if (c.notify) notifyNow(c.msg); if ((c.sound || 'dingdong') !== 'tat' && document.visibilityState === 'visible') ringAlarm(); }
+      if (diff >= 0 && diff < 60 * 60000 && !store.get(key, false)) { store.set(key, true); if (c.notify) notifyNow(c.msg); if ((c.sound || 'dingdong') !== 'tat' && document.visibilityState === 'visible') ringAlarm(); }
     });
   }
-  setInterval(nhacTick, 30000); setTimeout(nhacTick, 3000);
+  setInterval(nhacTick, 15000); setTimeout(nhacTick, 2000);
+  document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible') setTimeout(nhacTick, 500); });
   function nhacBanner() {
     var c = nhacCfg(), last = store.get('hoc:last', null), n = streak(), done = studiedToday(), now = new Date();
     var late = c.times.some(function (t) { var p = t.split(':'); return now.getHours() * 60 + now.getMinutes() >= +p[0] * 60 + +p[1]; }) && c.days.indexOf(dayCode(now)) >= 0;
@@ -727,7 +733,15 @@
     var msg = h('input', { type: 'text', class: 'nh-msg', value: c.msg, maxlength: 120 });
     msg.addEventListener('input', function () { c.msg = msg.value || nhacCfg().msg; save(); });
     drawTimes(); drawDays();
-    app.appendChild(h('section', { class: 'card' }, [h('h3', null, ['1. Giờ và ngày học']), h('p', { class: 'muted' }, ['Giờ nhắc (tối đa 4 giờ một ngày):']), tl, h('p', { class: 'muted' }, ['Nhắc vào các ngày:']), dl, h('p', { class: 'muted' }, ['Lời nhắc:']), msg]));
+    var nx = h('p', { class: 'nh-next' });
+    function drawNext() {
+      var now = new Date(), best = null;
+      c.times.forEach(function (t) { var d = nextStart(t, c.days); if (!best || d < best) best = d; });
+      var same = best && dayKey(best) === dayKey(now), tm = best ? pad2(best.getHours()) + ':' + pad2(best.getMinutes()) : '';
+      nx.textContent = best ? '⏭ Lần báo tới: ' + tm + (same ? ' hôm nay' : ' ngày ' + best.getDate() + '/' + (best.getMonth() + 1)) + '. Lúc đó cần mở app (để màn hình sáng) thì chuông mới kêu; app đóng thì chỉ lịch nhắc ở mục 2 báo.' : '';
+    }
+    drawNext(); setInterval(drawNext, 30000); tl.addEventListener('change', drawNext); dl.addEventListener('click', function () { setTimeout(drawNext, 0); });
+    app.appendChild(h('section', { class: 'card' }, [h('h3', null, ['1. Giờ và ngày học']), h('p', { class: 'muted' }, ['Giờ nhắc (tối đa 4 giờ một ngày):']), tl, h('p', { class: 'muted' }, ['Nhắc vào các ngày:']), dl, h('p', { class: 'muted' }, ['Lời nhắc:']), msg, nx]));
     /* lịch điện thoại */
     var ics = h('button', { class: 'btn', on: { click: function () {
       store.set('nhac:cal', true); calOk.textContent = '✔ Đã tạo lịch nhắc. Bấm “Thêm tất cả” / “Thêm” để lưu vào lịch.';
@@ -763,7 +777,11 @@
     app.appendChild(soundCard(c, save));
     app.appendChild(h('section', { class: 'card' }, [h('h3', null, ['3. Thông báo của app (thêm)']),
       h('p', { class: 'muted' }, ['Trình duyệt chỉ cho trang web báo khi app đang mở hoặc vừa chạy nền, nên phần này dùng kèm với lịch nhắc ở trên. Trên Android đã cài app, Chrome còn có thể tự báo nền (máy tự chọn lúc chạy).']),
-      h('div', { class: 'nh-row' }, [nb]), h('label', { class: 'nh-chk' }, [sk, ' Không báo nếu hôm nay đã học']), st]));
+      h('div', { class: 'nh-row' }, [nb, h('button', { class: 'btn ghost', on: { click: function () {
+        if (!window.Notification) return drawSt();
+        if (Notification.permission !== 'granted') return Notification.requestPermission().then(function (p) { if (p === 'granted') { c.notify = true; save(); notifyNow('Thông báo thử: app đã báo được rồi ✅'); } drawSt(); });
+        notifyNow('Thông báo thử: app đã báo được rồi ✅');
+      } } }, ['📣 Thử thông báo'])]), h('label', { class: 'nh-chk' }, [sk, ' Không báo nếu hôm nay đã học']), st]));
     /* tiến độ */
     var ds = store.get('hoc:days', []), cal = h('div', { class: 'nh-cal' }), d = new Date(), set = {};
     ds.forEach(function (x) { set[x] = 1; });

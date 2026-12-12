@@ -210,3 +210,4 @@ main.wide { max-width: 1180px; }
 .nh-ring-in .nh-row { justify-content: center; }
 .nh-bell { font-size: 64px; animation: nh-shake .5s ease-in-out infinite alternate; }
 @keyframes nh-shake { from { transform: rotate(-14deg); } to { transform: rotate(14deg); } }
+.nh-next { margin-top: 10px; padding: 8px 10px; border-radius: 10px; background: rgba(181, 51, 42, .07); }
