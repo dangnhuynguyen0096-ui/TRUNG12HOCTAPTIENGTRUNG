@@ -802,6 +802,7 @@
     if (parts[0] === 'nghe') { markStudy(); return playlistView(); }
     if (parts[0] === 'nghe-tu') { markStudy(); return playlistView('tu'); }
     if (parts[0] === 'ngu-phap') return gramLibrary();
+    if (parts[0] === 'dien-noi') return speechLibrary();
     if (parts[0] === 's') loadSubject(parts[1], function (sub) {
       if (!sub) return;
       if (parts[2] === 'tu-vung') { markStudy(); return review(sub, parts[3]); }
@@ -886,6 +887,7 @@
     app.appendChild(h('a', { class: 'card pl-cta', href: '#/nghe' }, [h('b', null, ['🎧 Nghe nhiều bài liên tục']), h('span', { class: 'muted' }, [' Chọn bài khóa ở nhiều môn, máy đọc nối tiếp, từ khó được nhắc nghĩa.'])]));
     app.appendChild(h('a', { class: 'card pl-cta', href: '#/nghe-tu' }, [h('b', null, ['🔤 Nghe từ vựng nhiều bài']), h('span', { class: 'muted' }, [' Chọn bài ở nhiều môn, máy đọc từng từ mới bằng tiếng Trung rồi nghĩa tiếng Việt.'])]));
     app.appendChild(h('a', { class: 'card pl-cta', href: '#/ngu-phap' }, [h('b', null, ['📚 Kho ngữ pháp']), h('span', { class: 'muted' }, [' Mọi điểm ngữ pháp của 3 môn thương mại và Khẩu ngữ 4, xếp từ cơ bản đến nâng cao, mỗi điểm giải thích một lần.'])]));
+    app.appendChild(h('a', { class: 'card pl-cta', href: '#/dien-noi' }, [h('b', null, ['🎤 Luyện diễn nói']), h('span', { class: 'muted' }, [' Nâng cao cho Khẩu ngữ 3, 4 và các môn thương mại: nối từ, nối câu, văn viết – văn nói, diễn thuyết, trình bày nói.'])]));
     app.appendChild(grid(SUBJECTS.filter(function (s) { return !s.nc; })));
     var adv = SUBJECTS.filter(function (s) { return s.nc; });
     if (adv.length) {
@@ -1043,6 +1045,7 @@
   }
   function tabRead(sub, l, t, body) {
     if (t.gp) return tabGramPoints(sub, l, t, body);
+    if (t.dn) return tabDienNoi(sub, l, t, body);
     if (sub.read) return tabReader(sub, l, t, body);
     if (sub.listen) return tabListenText(sub, l, t, body);
     var timer = null, start = 0, chars = t.p.join('').replace(/[^\u4e00-\u9fff]/g, '').length;
@@ -1166,6 +1169,178 @@
       var nl = h('dl', { class: 'notes' });
       t.notes.forEach(function (n) { nl.appendChild(h('dt', { class: 'zh' }, [n[0]])); nl.appendChild(h('dd', null, [n[1] + ' · ' + n[2]])); });
       body.appendChild(h('details', { class: 'card', open: true }, [h('summary', null, ['Thuật ngữ & từ vựng (' + t.notes.length + ')']), nl]));
+    }
+  }
+
+  /* ---------- 🎤 Luyện diễn nói (t.dn, sinh bởi tools/build_speech.js; kiến thức chung ở data/dn-kit.js) ----------
+     Mỗi bài: nối từ tìm trong bài khóa · nối câu (đoạn mẫu) · văn viết ↔ văn nói · diễn thuyết (bài mẫu theo khung) · trình bày nói.
+     Phần ghi âm: nói liền (máy chép chữ), tính thời gian, chữ/phút, từ nối đã dùng, rồi chép lệnh nhờ AI chấm. */
+  var DNK = window.DN_KIT || { G: {}, C: [], F: {}, K: [] };
+  var DN_CAT = {}, DN_RE = null;
+  (function () {
+    var parts = {};
+    DNK.C.forEach(function (c) { c[0].split('……').forEach(function (w) { w = w.replace(/…/g, ''); if (w.length >= 2 || w === '却') if (!parts[w]) parts[w] = c[3]; }); });
+    var ws = Object.keys(parts).sort(function (a, b) { return b.length - a.length; });
+    DN_CAT = parts; if (ws.length) DN_RE = new RegExp(ws.map(function (w) { return w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); }).join('|'), 'g');
+  })();
+  /* tô màu từ nối trong một câu (đã esc) */
+  function dnHl(s, extra) {
+    var e = esc(s);
+    if (DN_RE) e = e.replace(DN_RE, function (w) { return '<b class="cn c-' + DN_CAT[w] + '" title="' + esc((DNK.G[DN_CAT[w]] || [''])[1]) + '">' + w + '</b>'; });
+    if (extra) e = e.replace(/(这一点|这种|这些|这样|此外|此|其|该)(?![^<]*<\/b>)/g, function (m) { return /此外/.test(m) ? m : '<i class="cn-ref">' + m + '</i>'; });
+    return e;
+  }
+  function dnUsed(txt) {
+    var seen = {}, out = [];
+    (txt.match(DN_RE || /$^/g) || []).forEach(function (w) { if (!seen[w]) { seen[w] = 1; out.push(w); } });
+    return out;
+  }
+  function regTag(r) { return r ? h('span', { class: 'rg rg-' + r, title: r === 'k' ? 'khẩu ngữ' : 'văn viết' }, [r === 'k' ? '口' : '书']) : null; }
+  function dnFormulas(keys) {
+    var names = { open: 'Mở đầu (开场白)', view: 'Nêu quan điểm', turn: 'Triển khai, chuyển ý', end: 'Kết bài (结尾)', pres: 'Trình bày, báo cáo', debate: 'Tranh luận (辩论)', biz: 'Phát biểu, đàm phán thương mại' };
+    var box = h('details', { class: 'card dn-f' }, [h('summary', null, ['🧰 Mẫu câu dùng được ngay'])]);
+    keys.forEach(function (k) {
+      if (!DNK.F[k]) return;
+      box.appendChild(h('h5', null, [names[k]]));
+      DNK.F[k].forEach(function (f) { box.appendChild(sayRow(f[0], f[1])); });
+    });
+    return box;
+  }
+  /* ghi âm một bài nói dài: nhận giọng liên tục, đếm giờ, phân tích từ nối; hoặc gõ / dán bài vào ô chữ */
+  function dnRecorder(sub, t, key, task, sec) {
+    var ta = h('textarea', { class: 'zh', rows: 5, placeholder: 'Bấm 🎙 rồi nói liền một mạch (máy tự chép chữ vào đây), hoặc gõ / dán bài nói của bạn.' });
+    ta.value = store.get(key, ''); ta.addEventListener('input', function () { store.set(key, ta.value); });
+    var clock = h('span', { class: 'clock' }, ['0:00']), res = h('div', { class: 'dn-res' }), rec = null, t0 = 0, tick = null, spent = store.get(key + ':s', 0);
+    var go = h('button', { class: 'btn sm' }, ['🎙 Bắt đầu nói']);
+    function stopAll() { if (rec) { rec.onend = null; try { rec.stop(); } catch (e) {} rec = null; } clearInterval(tick); tick = null; go.textContent = '🎙 Nói tiếp'; spent = (Date.now() - t0) / 1000 + spent; store.set(key + ':s', spent); }
+    go.addEventListener('click', function () {
+      if (tick) { stopAll(); analyse(); return; }
+      if (!Rec) { res.textContent = 'Máy này không nhận giọng nói được (dùng Chrome trên Android hoặc máy tính). Bạn vẫn có thể gõ bài vào ô rồi bấm Phân tích.'; return; }
+      t0 = Date.now(); go.textContent = '⏹ Dừng';
+      tick = setInterval(function () { var s = Math.floor((Date.now() - t0) / 1000 + spent); clock.textContent = Math.floor(s / 60) + ':' + ('0' + s % 60).slice(-2) + ' / ' + Math.round(sec / 60) + ' phút'; }, 500);
+      (function start() {
+        rec = new Rec(); rec.lang = 'zh-CN'; rec.continuous = true; rec.interimResults = false;
+        rec.onresult = function (e) { for (var i = e.resultIndex; i < e.results.length; i++) if (e.results[i].isFinal) { ta.value += e.results[i][0].transcript.replace(/[。]?$/, '。'); store.set(key, ta.value); } };
+        rec.onerror = function (e) { if (e.error === 'not-allowed') { res.textContent = 'Bạn cần cho phép dùng micro.'; stopAll(); } };
+        rec.onend = function () { if (tick) start(); };
+        try { rec.start(); } catch (e) {}
+      })();
+    });
+    function analyse() {
+      var txt = ta.value, n = txt.replace(/[^\u4e00-\u9fff]/g, '').length, used = dnUsed(txt), cats = {};
+      used.forEach(function (w) { cats[DN_CAT[w]] = (cats[DN_CAT[w]] || []).concat(w); });
+      res.innerHTML = '';
+      if (!n) { res.textContent = 'Chưa có nội dung để phân tích.'; return; }
+      var sp = spent > 5 ? Math.round(n / spent * 60) : 0;
+      res.appendChild(h('p', null, [h('b', null, [n + ' chữ']), spent > 5 ? ' trong ' + Math.round(spent) + ' giây · ' + sp + ' chữ/phút ' + (sp > 240 ? '(hơi nhanh, ngắt nghỉ sau từ nối)' : sp >= 160 ? '(tốc độ tốt)' : '(hơi chậm, tập nói liền ý)') : '', ' · mục tiêu khoảng ' + Math.round(sec / 60 * 200) + ' chữ.']));
+      var nc = Object.keys(cats).length;
+      res.appendChild(h('p', null, ['Từ nối đã dùng: ' + used.length + ' từ, thuộc ' + nc + ' nhóm. ' + (nc >= 5 ? 'Rất tốt, bài có khung rõ.' : nc >= 3 ? 'Khá, thử thêm nhóm còn thiếu.' : 'Còn ít, bài dễ thành kể lể: thêm 首先 / 其次 / 但是 / 因此 / 总之.')]));
+      var ul = h('div', { class: 'chips' });
+      Object.keys(DNK.G).forEach(function (c) { ul.appendChild(h('span', { class: 'chip' + (cats[c] ? ' on' : '') }, [DNK.G[c][1] + (cats[c] ? ': ' + cats[c].join('、') : ' ✗')])); });
+      res.appendChild(ul);
+    }
+    var an = h('button', { class: 'btn ghost sm', on: { click: function () { if (tick) stopAll(); analyse(); } } }, ['📊 Phân tích']);
+    var ai = h('button', { class: 'btn ghost sm' }, ['🤖 Chép lệnh nhờ AI chấm']);
+    ai.addEventListener('click', function () { copy(aiPrompt(task + '\n(Đây là bài NÓI đã chuyển thành chữ: hãy chấm thêm bố cục 开场白–主体–结尾, từ nối, độ phù hợp văn phong nói, và gợi ý câu mở/kết hay hơn.)', ta.value, t), ai); });
+    var clr = h('button', { class: 'btn ghost sm', on: { click: function () { if (tick) stopAll(); ta.value = ''; spent = 0; store.set(key, ''); store.set(key + ':s', 0); clock.textContent = '0:00'; res.innerHTML = ''; } } }, ['↺ Làm lại']);
+    return h('div', { class: 'dn-rec' }, [h('div', { class: 'bar' }, [go, clock, an, ai, clr]), ta, res]);
+  }
+  function tabDienNoi(sub, l, t, body) {
+    var d = t.dn, biz = /^(hntm|dtm|tmns)$/.test(sub.id);
+    body.appendChild(h('p', { class: 'tip' }, ['Luyện diễn nói (nâng cao của bài ' + l.n + '): học từ nối có trong bài khóa → xem cách nối câu thành đoạn → đổi văn viết ↔ văn nói → đọc bài diễn thuyết mẫu rồi tự nói có bấm giờ → trình bày nói. Bài tập tự chấm ở tab Bài tập sách; kiến thức chung ở ', h('a', { href: '#/dien-noi' }, ['🎤 trang Luyện diễn nói']), '.']));
+    var toc = h('div', { class: 'gp-toc' });
+    [['dn1', '① Nối từ'], ['dn2', '② Nối câu'], ['dn3', '③ Văn viết ↔ văn nói'], ['dn4', '④ Diễn thuyết'], ['dn5', '⑤ Trình bày nói']].forEach(function (x) { toc.appendChild(h('a', { href: 'javascript:void 0', on: { click: function () { document.getElementById(x[0]).scrollIntoView({ behavior: 'smooth' }); } } }, [x[1]])); });
+    body.appendChild(toc);
+    /* ① nối từ */
+    var c1 = h('section', { class: 'card', id: 'dn1' }, [h('h3', null, ['① Nối từ trong bài (' + d.conn.length + ')']), h('p', { class: 'muted' }, ['Các từ nối tìm thấy trong bài khóa, xếp theo nhóm. 口 = khẩu ngữ, 书 = văn viết. Bấm 🔊 nghe câu gốc, bấm tên bài để mở bài khóa.'])]);
+    Object.keys(DNK.G).forEach(function (cat) {
+      var cs = d.conn.filter(function (c) { return c[3] === cat; }); if (!cs.length) return;
+      c1.appendChild(h('h5', { class: 'dn-cat c-' + cat }, [DNK.G[cat][0] + ' · ' + DNK.G[cat][1]]));
+      cs.forEach(function (c) {
+        c1.appendChild(h('div', { class: 'dn-c' }, [h('p', null, [h('b', { class: 'zh' }, [c[0]]), ' ', regTag(c[4]), ' ', h('span', { class: 'muted' }, [c[1] + ' · ' + c[2]])]),
+          h('p', { class: 'gp-ex' }, [h('button', { class: 'btn ghost sm', on: { click: function () { speak(spoken(c[5])); } } }, ['🔊']), ' ', h('span', { class: 'zh', html: dnHl(c[5]) }), c[6] ? h('a', { class: 'muted dn-src', href: '#/s/' + sub.id + '/' + c[6] }, [' ↗ ' + (c[7] || '')]) : null])]));
+      });
+    });
+    body.appendChild(c1);
+    /* ② nối câu */
+    var c2 = h('section', { class: 'card', id: 'dn2' }, [h('h3', null, ['② Nối câu thành đoạn']), h('p', { class: 'muted' }, ['Đoạn mẫu trong bài' + (d.paraSrc ? ' (《' + d.paraSrc + '》)' : '') + '. Chữ đậm màu là từ nối; chữ nghiêng gạch dưới là đại từ chỉ (这、此、其、该…) nối câu sau với câu trước. Để ý câu nào mở đoạn (câu chủ đề) và câu nào chốt.'])]);
+    var ol = h('ol', { class: 'zh dn-para' });
+    d.para.forEach(function (s) { ol.appendChild(h('li', { html: dnHl(s, true) })); });
+    c2.appendChild(ol);
+    if (d.link) c2.appendChild(h('p', { class: 'gp-s', html: bold(d.link) }));
+    c2.appendChild(h('p', { class: 'muted' }, ['Tự luyện: tab Bài tập sách có bài xếp câu thành đoạn và điền từ nối.']));
+    body.appendChild(c2);
+    /* ③ văn viết ↔ văn nói */
+    var c3 = h('section', { class: 'card', id: 'dn3' }, [h('h3', null, ['③ Văn viết ↔ văn nói']), h('p', { class: 'muted' }, ['Cùng một ý, nói thế nào và viết thế nào. Bấm “Che” để tự đổi trong đầu rồi mới xem.'])]);
+    var hide = false, tb = h('div', { class: 'dn-reg' });
+    function drawReg() {
+      tb.innerHTML = '';
+      tb.appendChild(h('div', { class: 'dn-rh' }, [h('b', null, ['口语 · khi nói']), h('b', null, ['书面语 · khi viết'])]));
+      d.reg.forEach(function (r) {
+        var w = h('p', { class: 'zh' + (hide ? ' dn-hide' : '') }, [h('button', { class: 'btn ghost sm', on: { click: function () { speak(r[1]); } } }, ['🔊']), ' ' + r[1]]);
+        if (hide) w.addEventListener('click', function () { w.classList.remove('dn-hide'); });
+        tb.appendChild(h('div', { class: 'dn-rr' }, [h('p', { class: 'zh' }, [h('button', { class: 'btn ghost sm', on: { click: function () { speak(r[0]); } } }, ['🔊']), ' ' + r[0]]), w, r[2] ? h('p', { class: 'muted dn-rn', html: bold(r[2]) }) : null]));
+      });
+    }
+    drawReg();
+    c3.appendChild(h('button', { class: 'btn ghost sm', on: { click: function () { hide = !hide; this.textContent = hide ? '👁 Hiện cột văn viết' : '🙈 Che cột văn viết'; drawReg(); } } }, ['🙈 Che cột văn viết']));
+    c3.appendChild(tb); body.appendChild(c3);
+    /* ④ diễn thuyết */
+    var c4 = h('section', { class: 'card', id: 'dn4' }, [h('h3', null, ['④ Diễn thuyết']), h('p', { class: 'dn-topic' }, [h('b', { class: 'zh' }, ['题目：' + d.t]), h('br'), h('span', { class: 'muted' }, [d.v])])]);
+    c4.appendChild(h('div', { class: 'bar' }, [h('button', { class: 'btn ghost', on: { click: function () { speak(t.p.map(spoken).join('')); } } }, ['🔊 Nghe bài mẫu']), h('button', { class: 'btn ghost', on: { click: function () { speechSynthesis.cancel(); } } }, ['⏸']), rateCtl()]));
+    var art = h('div', { class: 'dn-model' });
+    d.parts.forEach(function (p) { art.appendChild(h('div', { class: 'dn-part' }, [h('span', { class: 'dn-lb' }, [p[0]]), h('p', { class: 'zh', html: dnHl(p[1]) })])); });
+    c4.appendChild(art);
+    c4.appendChild(h('p', { class: 'muted' }, ['Bài mẫu ' + t.p.join('').replace(/[^\u4e00-\u9fff]/g, '').length + ' chữ, nói khoảng ' + Math.max(1, Math.round(t.p.join('').replace(/[^\u4e00-\u9fff]/g, '').length / 200)) + ' phút. Đọc to theo bài mẫu ở tab 🗣 Nói, rồi tự nói bài của mình bên dưới (giữ khung, thay ví dụ).']));
+    c4.appendChild(dnFormulas(biz ? ['biz', 'open', 'turn', 'end'] : ['open', 'view', 'turn', 'end', 'debate']));
+    c4.appendChild(h('h5', null, ['🎙 Bài của bạn (' + Math.round((d.sec || 120) / 60) + ' phút)']));
+    c4.appendChild(dnRecorder(sub, t, 'dn:' + sub.id + ':' + t.id + ':s', 'Diễn thuyết ' + Math.round((d.sec || 120) / 60) + ' phút, đề: ' + d.t + ' (' + d.v + ')', d.sec || 120));
+    body.appendChild(c4);
+    /* ⑤ trình bày nói */
+    var c5 = h('section', { class: 'card', id: 'dn5' }, [h('h3', null, ['⑤ Trình bày nói']), h('p', { class: 'zh' }, [h('b', null, [d.pres[0]])]), h('p', null, [d.pres[1]])]);
+    if (d.pres[2]) { var st = h('ol', { class: 'dn-steps' }); d.pres[2].forEach(function (s) { st.appendChild(h('li', { html: bold(s) })); }); c5.appendChild(st); }
+    c5.appendChild(dnFormulas(['pres']));
+    c5.appendChild(dnRecorder(sub, t, 'dn:' + sub.id + ':' + t.id + ':p', 'Trình bày nói: ' + d.pres[0] + ' (' + d.pres[1] + ')', 90));
+    body.appendChild(c5);
+  }
+  /* 🎤 trang chung: kiến thức + kho từ nối + mẫu câu + danh sách bài */
+  var DN_SUBS = ['ky3', 'ky4', 'hntm', 'dtm', 'tmns'];
+  function speechLibrary() {
+    crumb.textContent = ' › Luyện diễn nói';
+    app.innerHTML = '';
+    app.appendChild(h('section', { class: 'hero' }, [h('h1', null, ['🎤 Luyện diễn nói']), h('p', { class: 'muted' }, ['Phần nâng cao của Khẩu ngữ 3, Khẩu ngữ 4 và 3 môn thương mại: nối từ, nối câu, văn viết – văn nói, diễn thuyết, trình bày nói. Đọc kiến thức chung ở đây, rồi vào từng bài để luyện với nội dung của bài đó.'])]));
+    var lec = h('details', { class: 'card vi-lec' }, [h('summary', null, ['📘 Kiến thức chung (đọc một lần)'])]);
+    DNK.K.forEach(function (p) { lec.appendChild(/^## /.test(p) ? h('h4', null, [p.slice(3)]) : h('p', { html: bold(p) })); });
+    app.appendChild(lec);
+    var lst = h('section', { class: 'card' }, [h('h3', null, ['Luyện theo bài']), h('p', { class: 'muted' }, ['Đang tải…'])]);
+    app.appendChild(lst);
+    var kc = h('details', { class: 'card' }, [h('summary', null, ['🔗 Kho từ nối (' + DNK.C.length + ' từ, 12 nhóm)'])]);
+    var inp = h('input', { type: 'search', class: 'sx-in', placeholder: 'Lọc: 虽然, nhưng, kết luận…' }), kout = h('div');
+    kc.appendChild(inp); kc.appendChild(kout);
+    function drawK() {
+      kout.innerHTML = ''; var q = fold(inp.value.trim());
+      Object.keys(DNK.G).forEach(function (cat) {
+        var g = DNK.G[cat], cs = DNK.C.filter(function (c) { return c[3] === cat && (!q || fold(c.slice(0, 3).join(' ') + ' ' + g.join(' ')).indexOf(q) >= 0); }); if (!cs.length) return;
+        kout.appendChild(h('h5', { class: 'dn-cat c-' + cat }, [g[0] + ' · ' + g[1]])); kout.appendChild(h('p', { class: 'muted' }, [g[2]]));
+        var dl = h('dl', { class: 'notes' });
+        cs.forEach(function (c) { dl.appendChild(h('dt', { class: 'zh' }, [c[0], ' ', regTag(c[4])])); dl.appendChild(h('dd', null, [c[1] + ' · ' + c[2]])); });
+        kout.appendChild(dl);
+      });
+    }
+    inp.addEventListener('input', drawK); drawK();
+    app.appendChild(kc);
+    app.appendChild(dnFormulas(['open', 'view', 'turn', 'end', 'pres', 'debate', 'biz']));
+    (function next(i) { if (i < DN_SUBS.length) return loadSubject(DN_SUBS[i], function () { next(i + 1); }); draw(); })(0);
+    function draw() {
+      lst.innerHTML = ''; lst.appendChild(h('h3', null, ['Luyện theo bài']));
+      DN_SUBS.forEach(function (id) {
+        var sub = DB[id]; if (!sub) return;
+        var rows = []; sub.lessons.forEach(function (l) { l.texts.forEach(function (t) { if (t.dn) rows.push([l, t]); }); });
+        if (!rows.length) return;
+        var dt = h('details', { class: 'dn-sub' }, [h('summary', null, [h('b', null, [sub.name]), ' ', h('span', { class: 'muted' }, [rows.length + ' bài'])])]);
+        rows.forEach(function (r) { var b = bestOf(sub.id, r[1].id); dt.appendChild(h('a', { class: 'trow', href: '#/s/' + sub.id + '/' + r[1].id }, [h('span', { class: 'tag' }, ['B' + r[0].n]), h('span', { class: 'zh tt' }, [r[1].dn.t]), h('span', { class: 'score' + (b && b.pct >= 80 ? ' good' : '') }, [b ? b.pct + '%' : '–'])])); });
+        lst.appendChild(dt);
+      });
     }
   }
 

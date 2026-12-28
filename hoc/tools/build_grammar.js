@@ -10,7 +10,8 @@ const report = process.argv.includes('--report');
 const DB = {};
 global.HOC = { add: s => { DB[s.id] = s; }, gram: () => {} };
 const BEGIN = '/* @ngu-phap-begin */', END = '/* @ngu-phap-end */';
-function strip(src) { const a = src.indexOf(BEGIN); return a < 0 ? src : src.slice(0, a).replace(/\s+$/, '\n'); }
+/* chỉ cắt khối ngữ pháp, giữ nguyên khối 🎤 diễn nói (@dien-noi, do build_speech.js ghi) nếu có */
+function strip(src) { const a = src.indexOf(BEGIN); if (a < 0) return src; const z = src.indexOf(END, a); return (src.slice(0, a) + (z < 0 ? '' : src.slice(z + END.length))).replace(/\s+$/, '\n'); }
 for (const id of SUBS) eval(strip(fs.readFileSync(path.join(D, 'data', id + '.js'), 'utf8')));
 const SRC = {}; for (const id of SUBS) SRC[id] = require('./ngu-phap/' + id + '.js');
 const NAME = { hntm: 'HNTM viết', dtm: 'Đọc thương mại', tmns: 'HNTM nghe nói', ky4: 'Khẩu ngữ 4', tgvh: 'Trích giảng văn học' };

@@ -211,3 +211,30 @@ main.wide { max-width: 1180px; }
 .nh-bell { font-size: 64px; animation: nh-shake .5s ease-in-out infinite alternate; }
 @keyframes nh-shake { from { transform: rotate(-14deg); } to { transform: rotate(14deg); } }
 .nh-next { margin-top: 10px; padding: 8px 10px; border-radius: 10px; background: rgba(181, 51, 42, .07); }
+/* 🎤 Luyện diễn nói */
+.cn { font-weight: 700; border-radius: 4px; padding: 0 2px; }
+.c-dj { color: #1d6fa5; } .c-zz, .c-rb { color: #b5332a; } .c-yg { color: #7a4cc2; } .c-tj { color: #b8730a; } .c-sx, .c-sj { color: #1f8a5b; }
+.c-jl, .c-ht { color: #a14d8a; } .c-bj, .c-md { color: #5a6b12; } .c-zj { color: #0d7a8a; }
+.cn-ref { font-style: normal; text-decoration: underline dotted; text-underline-offset: 3px; }
+h5.dn-cat { margin: 14px 0 4px; font-size: .95rem; }
+.dn-c { border-top: 1px dashed var(--line); padding: 4px 0; }
+.dn-c p { margin: 3px 0; }
+.dn-src { font-size: .8rem; white-space: nowrap; }
+.rg { font-family: 'Noto Sans SC', sans-serif; font-size: .72rem; border-radius: 5px; padding: 0 5px; }
+.rg-k { background: #fdecd3; color: #9a5a00; } .rg-s { background: #dcebf7; color: #1d5f8f; }
+.dn-para li { margin: 4px 0; line-height: 1.8; }
+.dn-reg .dn-rh, .dn-reg .dn-rr { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 14px; }
+.dn-reg .dn-rr { border-top: 1px dashed var(--line); padding: 4px 0; }
+.dn-reg .dn-rn { grid-column: 1 / -1; margin: 0; font-size: .88rem; }
+.dn-reg p { margin: 2px 0; }
+.dn-hide { filter: blur(6px); cursor: pointer; user-select: none; }
+.dn-topic { font-size: 1.05rem; }
+.dn-part { display: flex; gap: 10px; align-items: flex-start; border-left: 3px solid var(--line); padding: 2px 0 2px 10px; margin: 8px 0; }
+.dn-part p { margin: 0; line-height: 1.9; }
+.dn-lb { font-family: 'Noto Sans SC', sans-serif; font-size: .75rem; background: var(--green-soft); color: var(--green); border-radius: 6px; padding: 1px 7px; white-space: nowrap; margin-top: 4px; }
+.dn-f h5 { margin: 10px 0 2px; }
+.dn-rec textarea { width: 100%; margin-top: 6px; }
+.dn-res .chips { margin-top: 4px; } .dn-res .chip { cursor: default; font-size: .82rem; }
+.dn-steps li { margin: 3px 0; }
+.dn-sub { margin: 6px 0; } .dn-sub > summary { cursor: pointer; padding: 4px 0; }
+@media (max-width: 640px) { .dn-reg .dn-rh, .dn-reg .dn-rr { grid-template-columns: 1fr; } .dn-reg .dn-rh b:last-child { display: none; } .dn-part { flex-direction: column; gap: 2px; } }
