@@ -19,11 +19,11 @@ const DB = {};
 global.HOC = { add: s => { DB[s.id] = s; }, gram: () => {} };
 const NAME = { ky3: 'Khẩu ngữ 3', ky4: 'Khẩu ngữ 4', hntm: 'HNTM viết', dtm: 'Đọc thương mại', tmns: 'HNTM nghe nói' };
 const LB5 = ['开场白', '提出观点', '论据一', '论据二', '结尾'];
-const CLASH = { dj: ['zz', 'yg', 'tj', 'rb'], zz: ['dj', 'yg', 'md', 'sx'], rb: ['yg', 'md', 'sx', 'dj'], yg: ['zz', 'rb', 'md', 'jl'], tj: ['zz', 'yg', 'sx', 'zj'],
+const CLASH = { gw: ['zz', 'tj', 'rb', 'sx'], dj: ['zz', 'yg', 'tj', 'rb'], zz: ['dj', 'yg', 'md', 'sx'], rb: ['yg', 'md', 'sx', 'dj'], yg: ['zz', 'rb', 'md', 'jl'], tj: ['zz', 'yg', 'sx', 'zj'],
   sx: ['zz', 'yg', 'tj', 'rb'], sj: ['zz', 'tj', 'rb', 'md'], jl: ['zz', 'yg', 'tj', 'rb'], zj: ['tj', 'rb', 'jl', 'dj'], bj: ['yg', 'zz', 'sx', 'sj'], md: ['zz', 'yg', 'rb', 'sj'], ht: ['yg', 'zz', 'tj', 'rb'] };
 const CATS = Object.keys(KIT.G);
 const POOL = {}; for (const c of KIT.C) { const w = c[0].split('……')[0].replace(/…/g, ''); if (w.length >= 2) (POOL[c[3]] = POOL[c[3]] || []).push(w); }
-function rng(seed) { let x = seed * 9301 + 49297; return () => { x = (x * 9301 + 49297) % 233280; return x / 233280; }; }
+function rng(seed) { let a = seed >>> 0; return () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
 function shuf(a, r) { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
 function clean(p) { return p.replace(/^[\^>|]/, '').replace(/^## .*/, '').replace(/\{\d+\}/g, '……').replace(/\*\*/g, ''); }
 function splitS(p) { return (clean(p).match(/[^。！？\n]+[。！？]*[”」』]?/g) || []).map(s => s.trim()).filter(Boolean); }
@@ -32,14 +32,14 @@ function textsOf(l) { return l.texts.filter(t => t.kind !== '语法' && t.kind !
 function sentencesOf(l) {
   const out = [];
   for (const t of textsOf(l)) for (const p of t.p) for (let s of splitS(p)) {
-    s = s.replace(SPK, '').replace(/^(\d+[．.、]|（\d+）|\(\d+\))\s*/, '').trim();
+    s = s.replace(/^[^\u4e00-\u9fff“「（(A-Za-z0-9]+/, '').replace(SPK, '').replace(/^(\d+[．.、]|（\d+）|\(\d+\))\s*/, '').trim();
     if (/[\u4e00-\u9fff]/.test(s) && !/[a-zàáảãạăâđêôơư]{3,}/i.test(s.replace(/[A-Z]{2,}/g, ''))) out.push([s, t]);
   }
   const seen = new Set(); return out.filter(([s]) => !seen.has(s) && seen.add(s));
 }
 function reOf(c) { return new RegExp(c[5] || c[0].replace(/[.*+?^${}()|[\]\\]/g, '\\$&')); }
 function findConn(l) {
-  const ss = sentencesOf(l).filter(([s]) => s.length >= 10 && s.length <= 80);
+  const ss = sentencesOf(l).filter(([s]) => s.length >= 10 && s.length <= 64);
   const hits = [];
   for (const c of KIT.C) {
     const re = reOf(c), ok = ss.filter(([s]) => re.test(s));
@@ -61,10 +61,16 @@ function connCount(s) { return KIT.C.filter(c => reOf(c).test(s)).length + (/(�
 function paras(l) {
   const out = [];
   for (const t of textsOf(l)) t.p.forEach((p, i) => {
-    if (SPK.test(clean(p))) return;
-    const ss = splitS(p);
-    if (ss.length < 3 || ss.length > 6 || ss.some(s => s.length < 6 || s.length > 75) || !/[\u4e00-\u9fff]/.test(ss[0])) return;
-    out.push({ ss, t, sc: ss.reduce((a, s) => a + connCount(s), 0) });
+    const cp = clean(p);
+    if (SPK.test(cp) && cp.length < 90) return;
+    const all = splitS(cp.replace(SPK, ''));
+    /* đoạn dài: lấy cửa sổ 4–5 câu liền nhau, bắt đầu từ đầu đoạn hoặc câu không mở bằng từ nối */
+    const wins = all.length <= 6 ? [all] : [];
+    if (all.length > 6) for (let k = 0; k + 4 <= all.length; k++) wins.push(all.slice(k, k + 5));
+    for (const ss of wins) {
+      if (ss.length < 3 || ss.some(s => s.length < 6 || s.length > 75) || !/[\u4e00-\u9fff]/.test(ss[0]) || SPK.test(ss[0])) continue;
+      out.push({ ss, t, sc: ss.reduce((a, s) => a + connCount(s), 0) - (ss.length > 5 ? 1 : 0) });
+    }
   });
   return out.sort((a, b) => b.sc - a.sc);
 }
@@ -78,24 +84,35 @@ for (const id of SUBS) {
   const SRC = require(srcFile), sub = DB[id], out = [];
   for (const l of sub.lessons) {
     const q = SRC.lessons[l.n]; if (!q) { warn.push(id + ' bài ' + l.n + ': chưa soạn'); continue; }
-    const r = rng(l.n * 31 + id.length);
+    if (SRC.writtenFirst && q.r && !q._sw) { q.r = q.r.map(x => [x[1], x[0], x[2]]); q._sw = 1; }
+    const r = rng(l.n * 7919 + id.charCodeAt(0) * 131 + id.length);
     const parts = q.s.map((x, i) => Array.isArray(x) ? x : [q.s.length === 5 ? LB5[i] : (i === 0 ? '开场白' : i === q.s.length - 1 ? '结尾' : '主体' + '一二三四五'[i - 1]), x]);
     const conn = findConn(l);
+    /* bài khóa ít từ nối (thư ngắn): bổ sung từ nối trong bài diễn thuyết mẫu, đánh dấu nguồn “bài mẫu” */
+    if (conn.length < 6) {
+      const ms = [].concat(...parts.map(p => splitS(p[1])));
+      for (const c of KIT.C) {
+        if (conn.length >= 8) break;
+        if (conn.some(x => x.c === c)) continue;
+        const s = ms.find(z => reOf(c).test(z)); if (s) conn.push({ c, s, t: null });
+      }
+      conn.sort((a, b) => CATS.indexOf(a.c[3]) - CATS.indexOf(b.c[3]) || KIT.C.indexOf(a.c) - KIT.C.indexOf(b.c));
+    }
     if (conn.length < 5) warn.push(id + ' bài ' + l.n + ': chỉ tìm thấy ' + conn.length + ' từ nối');
-    const ps = paras(l), A = ps[0], B = ps.find(x => x !== A && x.t !== (A && A.t)) || ps[1];
+    const ps = paras(l), A = ps[0], B = ps.find(x => x !== A && x.t !== (A && A.t)) || ps.find(x => x !== A && !x.ss.some(s => A.ss.includes(s)));
     const ex = [];
     /* 1. chọn từ nối điền vào câu trong bài */
     const fill = [];
-    for (const x of shuf(conn, r)) {
+    for (const x of shuf(conn.filter(x => x.t), r)) {
       if (fill.length >= 8) break;
       const w = x.c[0].split('……')[0].replace(/…/g, '');
-      if (w.length < 2 || x.s.split(w).length !== 2) continue;
+      if (w.length < 2 || x.s.split(w).length !== 2 || fill.some(f => f[3] === x.s)) continue;
       const pool = shuf([].concat(...CLASH[x.c[3]].map(c => POOL[c] || [])), r).filter(d => !x.s.includes(d) && !w.includes(d) && !d.includes(w));
       const opts = [...new Set(pool)].slice(0, 3); if (opts.length < 3) continue;
       const at = Math.floor(r() * 4); opts.splice(at, 0, w);
-      fill.push([x.s.replace(w, '＿＿'), opts, at]);
+      fill.push([x.s.replace(w, '＿＿'), opts, at, x.s]);
     }
-    if (fill.length) ex.push({ t: 'mc', q: 'Chọn từ nối đúng cho chỗ trống (câu trong bài khóa)', items: fill });
+    if (fill.length) ex.push({ t: 'mc', q: 'Chọn từ nối đúng cho chỗ trống (câu trong bài khóa)', items: fill.map(f => f.slice(0, 3)) });
     /* 2. xếp câu thành đoạn */
     const ord = [];
     if (B) ord.push(B.ss);
@@ -123,7 +140,7 @@ for (const id of SUBS) {
           ['Đổi văn viết sang văn nói', 'Chọn một đoạn văn viết trong bài này, viết lại thành lời nói để thuyết trình: tách câu dài, thêm câu dẫn (大家看……), câu hỏi tu từ, từ nối khẩu ngữ (再说、不过、说白了).']]
       },
       dn: { t: q.t, v: q.v, parts, reg: q.r || [], pres: q.p, sec: q.sec || 120,
-        conn: conn.map(x => [x.c[0], x.c[1], x.c[2], x.c[3], x.c[4] || '', x.s, x.t.id, x.t.title.length > 18 ? x.t.title.slice(0, 18) + '…' : x.t.title]),
+        conn: conn.map(x => [x.c[0], x.c[1], x.c[2], x.c[3], x.c[4] || '', x.s, x.t ? x.t.id : '', x.t ? (x.t.title.length > 18 ? x.t.title.slice(0, 18) + '…' : x.t.title) : 'bài mẫu']),
         para: A ? A.ss : [], paraSrc: A ? A.t.title : '' }
     };
     if (q.link) t.dn.link = q.link;

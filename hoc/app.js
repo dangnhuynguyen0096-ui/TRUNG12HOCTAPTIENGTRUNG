@@ -1176,10 +1176,10 @@
      Mỗi bài: nối từ tìm trong bài khóa · nối câu (đoạn mẫu) · văn viết ↔ văn nói · diễn thuyết (bài mẫu theo khung) · trình bày nói.
      Phần ghi âm: nói liền (máy chép chữ), tính thời gian, chữ/phút, từ nối đã dùng, rồi chép lệnh nhờ AI chấm. */
   var DNK = window.DN_KIT || { G: {}, C: [], F: {}, K: [] };
-  var DN_CAT = {}, DN_RE = null;
+  var DN_CAT = {}, DN_RE = null, DN_SKIP = ['还是', '来看', '来说', '上看', '看来', '不是', '就是', '第一', '第二', '而言', '为例', '这样', '那样', '这种', '这类', '相比', '一边', '一是', '二是', '一来', '二来'];
   (function () {
     var parts = {};
-    DNK.C.forEach(function (c) { c[0].split('……').forEach(function (w) { w = w.replace(/…/g, ''); if (w.length >= 2 || w === '却') if (!parts[w]) parts[w] = c[3]; }); });
+    DNK.C.forEach(function (c) { c[0].split('……').forEach(function (w) { w = w.replace(/…/g, ''); if ((w.length >= 2 || w === '却') && DN_SKIP.indexOf(w) < 0) if (!parts[w]) parts[w] = c[3]; }); });
     var ws = Object.keys(parts).sort(function (a, b) { return b.length - a.length; });
     DN_CAT = parts; if (ws.length) DN_RE = new RegExp(ws.map(function (w) { return w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); }).join('|'), 'g');
   })();
@@ -1252,13 +1252,13 @@
     [['dn1', '① Nối từ'], ['dn2', '② Nối câu'], ['dn3', '③ Văn viết ↔ văn nói'], ['dn4', '④ Diễn thuyết'], ['dn5', '⑤ Trình bày nói']].forEach(function (x) { toc.appendChild(h('a', { href: 'javascript:void 0', on: { click: function () { document.getElementById(x[0]).scrollIntoView({ behavior: 'smooth' }); } } }, [x[1]])); });
     body.appendChild(toc);
     /* ① nối từ */
-    var c1 = h('section', { class: 'card', id: 'dn1' }, [h('h3', null, ['① Nối từ trong bài (' + d.conn.length + ')']), h('p', { class: 'muted' }, ['Các từ nối tìm thấy trong bài khóa, xếp theo nhóm. 口 = khẩu ngữ, 书 = văn viết. Bấm 🔊 nghe câu gốc, bấm tên bài để mở bài khóa.'])]);
+    var c1 = h('section', { class: 'card', id: 'dn1' }, [h('h3', null, ['① Nối từ trong bài (' + d.conn.length + ')']), h('p', { class: 'muted' }, ['Các từ nối tìm thấy trong bài khóa (bài ít từ nối thì thêm từ bài diễn thuyết mẫu), xếp theo nhóm. 口 = khẩu ngữ, 书 = văn viết. Bấm 🔊 nghe câu gốc, bấm tên bài để mở bài khóa.'])]);
     Object.keys(DNK.G).forEach(function (cat) {
       var cs = d.conn.filter(function (c) { return c[3] === cat; }); if (!cs.length) return;
       c1.appendChild(h('h5', { class: 'dn-cat c-' + cat }, [DNK.G[cat][0] + ' · ' + DNK.G[cat][1]]));
       cs.forEach(function (c) {
         c1.appendChild(h('div', { class: 'dn-c' }, [h('p', null, [h('b', { class: 'zh' }, [c[0]]), ' ', regTag(c[4]), ' ', h('span', { class: 'muted' }, [c[1] + ' · ' + c[2]])]),
-          h('p', { class: 'gp-ex' }, [h('button', { class: 'btn ghost sm', on: { click: function () { speak(spoken(c[5])); } } }, ['🔊']), ' ', h('span', { class: 'zh', html: dnHl(c[5]) }), c[6] ? h('a', { class: 'muted dn-src', href: '#/s/' + sub.id + '/' + c[6] }, [' ↗ ' + (c[7] || '')]) : null])]));
+          h('p', { class: 'gp-ex' }, [h('button', { class: 'btn ghost sm', on: { click: function () { speak(spoken(c[5])); } } }, ['🔊']), ' ', h('span', { class: 'zh', html: dnHl(c[5]) }), c[6] ? h('a', { class: 'muted dn-src', href: '#/s/' + sub.id + '/' + c[6] }, [' ↗ ' + (c[7] || '')]) : h('span', { class: 'muted dn-src' }, [' · trong bài mẫu ④'])])]));
       });
     });
     body.appendChild(c1);
@@ -1314,7 +1314,7 @@
     app.appendChild(lec);
     var lst = h('section', { class: 'card' }, [h('h3', null, ['Luyện theo bài']), h('p', { class: 'muted' }, ['Đang tải…'])]);
     app.appendChild(lst);
-    var kc = h('details', { class: 'card' }, [h('summary', null, ['🔗 Kho từ nối (' + DNK.C.length + ' từ, 12 nhóm)'])]);
+    var kc = h('details', { class: 'card' }, [h('summary', null, ['🔗 Kho từ nối (' + DNK.C.length + ' từ, ' + Object.keys(DNK.G).length + ' nhóm)'])]);
     var inp = h('input', { type: 'search', class: 'sx-in', placeholder: 'Lọc: 虽然, nhưng, kết luận…' }), kout = h('div');
     kc.appendChild(inp); kc.appendChild(kout);
     function drawK() {

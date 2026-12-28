@@ -14,7 +14,8 @@ G: {
   md: ['目的', 'Mục đích', 'Nói làm việc này để đạt điều gì, tránh điều gì.'],
   ht: ['话题 · 观点', 'Mở chủ đề, nêu quan điểm', 'Dẫn vào vấn đề, giới hạn phạm vi, nói rõ đây là ý kiến của mình.'],
   sj: ['承接 · 时间', 'Nối tiếp, thời gian', 'Kể sự việc theo trình tự thời gian.'],
-  zj: ['总结', 'Tổng kết', 'Gom các ý lại, chốt vấn đề ở cuối đoạn hoặc cuối bài.']
+  zj: ['总结', 'Tổng kết', 'Gom các ý lại, chốt vấn đề ở cuối đoạn hoặc cuối bài.'],
+  gw: ['公文 · 书信惯用语', 'Từ nối văn thư, thư tín', 'Từ nối cố định của thư thương mại và công văn; khi nói phải đổi sang lời thường.']
 },
 C: [
   ['不仅……而且……', 'bùjǐn… érqiě…', 'không chỉ… mà còn…', 'dj', '', '不仅[^。！？]*(而且|还|也|更)'],
@@ -130,6 +131,7 @@ C: [
   ['就……而言', 'jiù… ér yán', 'xét về…', 'ht', 's', '就[^。！？，]{1,15}而言'],
   ['从……来看', 'cóng… lái kàn', 'xét từ…', 'ht', '', '从[^。！？，]{1,15}(来看|看来|上看)'],
   ['对于……来说', 'duìyú… lái shuō', 'đối với…', 'ht', '', '对(于)?[^。！？，]{1,12}来说'],
+  ['我认为', 'wǒ rènwéi', 'tôi cho rằng', 'ht', ''],
   ['在我看来', 'zài wǒ kànlái', 'theo tôi thấy', 'ht', ''],
   ['依我看', 'yī wǒ kàn', 'theo tôi (khẩu ngữ)', 'ht', 'k'],
   ['说实话', 'shuō shíhuà', 'nói thật', 'ht', 'k', '说实话|说实在的|老实说'],
@@ -137,7 +139,23 @@ C: [
   ['话说回来', 'huà shuō huílai', 'nói đi cũng phải nói lại', 'ht', 'k'],
   ['众所周知', 'zhòng suǒ zhōu zhī', 'như mọi người đều biết', 'ht', 's'],
   ['事实上', 'shìshí shang', 'trên thực tế', 'ht', ''],
-  ['毫无疑问', 'háo wú yíwèn', 'không nghi ngờ gì', 'ht', 's']
+  ['毫无疑问', 'háo wú yíwèn', 'không nghi ngờ gì', 'ht', 's'],
+  ['兹', 'zī', 'nay (mở đầu nội dung chính của thư)', 'gw', 's', '(^|[。，：])兹'],
+  ['特此', 'tècǐ', 'nay đặc biệt… (câu chốt thư)', 'gw', 's'],
+  ['鉴于', 'jiànyú', 'xét thấy', 'gw', 's'],
+  ['为此', 'wèicǐ', 'vì việc này, vì thế', 'gw', 's'],
+  ['据此', 'jùcǐ', 'căn cứ vào đó', 'gw', 's'],
+  ['承蒙', 'chéngméng', 'được… (cảm ơn)', 'gw', 's'],
+  ['如蒙', 'rú méng', 'nếu được…', 'gw', 's'],
+  ['敬请', 'jìngqǐng', 'kính mời, kính đề nghị', 'gw', 's'],
+  ['为荷', 'wéi hé', '… thì rất cảm ơn (cuối câu đề nghị)', 'gw', 's'],
+  ['为盼', 'wéi pàn', 'rất mong (cuối câu)', 'gw', 's'],
+  ['随函', 'suí hán', 'kèm theo thư', 'gw', 's'],
+  ['上述', 'shàngshù', 'nêu trên', 'gw', 's'],
+  ['届时', 'jièshí', 'đến lúc đó', 'gw', 's'],
+  ['此致', 'cǐ zhì', 'nay gửi (trước lời chào cuối thư)', 'gw', 's'],
+  ['据悉', 'jùxī', 'được biết', 'gw', 's'],
+  ['有鉴于此', 'yǒu jiàn yú cǐ', 'xét thấy điều đó', 'gw', 's']
 ],
 F: {
   open: [
@@ -197,7 +215,7 @@ F: {
 },
 K: [
   '## 1. Nối từ (关联词语)',
-  'Từ nối là “khớp xương” của bài nói: người nghe không nhìn thấy dấu chấm, dấu phẩy, nên phải nghe **từ nối** mới biết ý sau là bổ sung, đối lập hay kết luận. Kho từ nối bên dưới chia làm 12 nhóm; mỗi từ có nhãn **口** (khẩu ngữ, dùng khi nói chuyện) hoặc **书** (văn viết, trang trọng), không nhãn là dùng được cả hai.',
+  'Từ nối là “khớp xương” của bài nói: người nghe không nhìn thấy dấu chấm, dấu phẩy, nên phải nghe **từ nối** mới biết ý sau là bổ sung, đối lập hay kết luận. Kho từ nối bên dưới chia làm 13 nhóm (nhóm cuối là từ nối cố định của thư tín, công văn: 兹、特此、鉴于、为荷…); mỗi từ có nhãn **口** (khẩu ngữ, dùng khi nói chuyện) hoặc **书** (văn viết, trang trọng), không nhãn là dùng được cả hai.',
   '**Ba lỗi hay gặp:** (1) lạm dụng **然后** cho mọi chỗ chuyển ý: hãy thay bằng 接着 / 于是 / 另外 / 不过 tùy quan hệ thật. (2) dịch “tuy… nhưng…” thành 虽然……但是…… rồi thêm cả 可是 (hai từ chuyển ý). (3) đặt sai vị trí: **却、也、就、才、都** đứng **sau** chủ ngữ (他却不同意), còn 但是、可是、然而 đứng **trước** chủ ngữ.',
   'Cặp từ đi đôi: 虽然…但是/却, 不但…而且/还, 只要…就, 只有…才, 无论/不管…都/也, 即使…也, 既然…就, 之所以…是因为, 与其…不如, 宁可…也不. Vế trước có chủ ngữ chung thì từ nối đứng **sau** chủ ngữ (他虽然很累，但是…); hai vế khác chủ ngữ thì từ nối đứng **trước** chủ ngữ (虽然他很累，我们却…).',
   '## 2. Nối câu thành đoạn (衔接与连贯)',
