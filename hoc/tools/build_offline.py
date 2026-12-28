@@ -11,6 +11,6 @@ ids = [l.split("'")[1] for l in r('data/index.js').splitlines() if l.strip().sta
 app = r('app.js').replace('  route();\n})();', '  window.HOC_ROUTE = route;\n})();')
 data = ''.join('<script>\n' + r('data/%s.js' % i) + '</script>\n' for i in ids)
 data += ''.join('<script>\n' + open(f, encoding='utf-8').read() + '</script>\n' for f in sys.argv[2:])
-html = html.replace('<script src="data/index.js"></script>\n<script src="app.js"></script>',
-                    '<script>\n' + r('data/index.js') + '</script>\n<script>\n' + app + '</script>\n' + data + '<script>HOC_ROUTE();</script>')
+html = html.replace('<script src="data/index.js"></script>\n<script src="data/dn-kit.js"></script>\n<script src="app.js"></script>',
+                    '<script>\n' + r('data/index.js') + '</script>\n<script>\n' + r('data/dn-kit.js') + '</script>\n<script>\n' + app + '</script>\n' + data + '<script>HOC_ROUTE();</script>')
 open(sys.argv[1], 'w', encoding='utf-8').write(html)
